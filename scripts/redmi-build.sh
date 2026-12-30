@@ -5,6 +5,16 @@ out=bin/targets/qualcommax/ipq50xx
 packages=(luci luci-i18n-base-zh-cn luci-app-passwall luci-i18n-passwall-zh-cn
           xray-core dnsmasq-full firewall4 kmod-nft-tproxy)
 
+install_feeds() (
+    # feeds update refreshes .config before third-party packages are installed.
+    local seed
+    seed=$(mktemp .redmi-config.XXXXXX)
+    mv .config "$seed"
+    trap 'mv "$seed" .config' EXIT
+    ./scripts/feeds update -a || ./scripts/feeds update -a
+    ./scripts/feeds install -a
+)
+
 configure() {
     make defconfig
     grep -Fx CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_redmi_ax3000=y .config
@@ -29,11 +39,11 @@ verify() {
 }
 
 case "$1" in
+    feeds) install_feeds ;;
     configure) configure ;;
     verify) verify ;;
     local|passwall|passwall-lan9)
-        ./scripts/feeds update -a || ./scripts/feeds update -a
-        ./scripts/feeds install -a
+        install_feeds
         configure
         make -j3 V=s
         verify

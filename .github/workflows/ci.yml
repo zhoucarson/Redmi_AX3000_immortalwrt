@@ -48,9 +48,7 @@ jobs:
           sed -i "s|%U/targets/%S/packages|https://${OWNER}.github.io/${REPO}/${GITHUB_REF_NAME}/%R|" include/feeds.mk
 
       - name: Update and install feeds
-        run: |
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
+        run: bash scripts/redmi-build.sh feeds
 
       - name: Configure
         run: |
