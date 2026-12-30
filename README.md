@@ -1,3 +1,42 @@
+# Redmi AX3000 NSS development
+
+Experimental stock dual-slot build for Redmi AX3000 M81, based on
+[Quens 207ff43](https://github.com/Quens/IPQ50XX-OpenWrt-NSS/commit/207ff4350b6d45b83e5d0c14080f40b200c7af98).
+Use the `redmi_ax3000-24.10` branch for the existing ImmortalWrt build.
+The upstream notes below describe the original multi-board distribution.
+
+On Linux use a fresh checkout. Both commands regenerate .config. Use separate
+build trees to keep the two sets of artifacts.
+
+```sh
+bash scripts/test-redmi-upgrade.sh
+bash build-nss.sh lite
+# Or build with PassWall, nftables and Xray
+bash build-nss.sh passwall
+```
+
+Use the Redmi AX3000 NSS development workflow for manual CI builds.
+The upstream release workflow uses different settings. No package repository
+has been published for this build. Keep the APKs matching your kernel.
+
+The target is xiaomi_cr8806, with LAN 192.168.9.1 on first boot, NSS 12.2
+LOW, the existing 8 MiB NSS region and a 1008 MHz pbuf CPU limit.
+The IPQ5018 board files wrap the original 24.10 board IDs 16 and 36
+from commit 0bd835bfcc in the Quens Xiaomi-CR8806 variant header.
+S09redmi-bdf selects them via bdata before Wi-Fi module loading.
+
+**Do not flash these experimental images on a production router.** Verify the
+stock partition table, ART, bdata, U-Boot environment and recovery access first.
+Never use the single-rootfs ubootmod profile here. The original ImmortalWrt
+upgrader accepts UBI, while this branch checks a device-specific sysupgrade
+tar with metadata. Cross-version config restore and initial migration are
+unverified. Test both slots, boot confirmation and failed-boot recovery on
+hardware before use. Verify BDF selection, RSSI, DHCP, wireless and wired NSS
+counters, IPv6, DNS and PassWall routing after rule updates. Validate memory
+under concurrent traffic. The simulations only check shell control flow.
+
+---
+
 # OpenWrt with NSS hardware offload for IPQ50xx (IPQ5018)
 
 This is OpenWrt main with Qualcomm NSS hardware offload for IPQ5018

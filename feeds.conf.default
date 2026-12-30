@@ -1,9 +1,8 @@
-src-git packages https://git.openwrt.org/feed/packages.git
-src-git luci https://git.openwrt.org/project/luci.git
-src-git routing https://git.openwrt.org/feed/routing.git
-src-git telephony https://git.openwrt.org/feed/telephony.git
-src-git video https://github.com/openwrt/video.git
-src-git nss https://github.com/kuncy7/nss-packages.git;ipq50xx-rebase
-#src-git targets https://github.com/openwrt/targets.git
-#src-git oldpackages http://git.openwrt.org/packages.git
-#src-link custom /usr/src/openwrt/custom-feed
+src-git packages https://github.com/openwrt/packages.git^52336aab4fe15139f90f136de9e1debe5df53ede
+src-git luci https://github.com/openwrt/luci.git^ff50f328bfa7de48669c3605274138ad77923eb0
+src-git routing https://github.com/openwrt/routing.git^519acc39b13a55272937b13dee6c837c9dba1a8d
+src-git telephony https://github.com/openwrt/telephony.git^bbaeee9aa6d420e2767ceae73c2bdc0772a8d549
+src-git video https://github.com/openwrt/video.git^c8482fac2429a5b62d396ca66b49cd43214a115e
+src-git nss https://github.com/kuncy7/nss-packages.git^3e0f15825fd1e1cae821352925f4195bbd1a55c7
+src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^dbfcde844f84613eb6af24fbc4d59623bb5cbd6b
+src-git passwall https://github.com/Openwrt-Passwall/openwrt-passwall.git^899c9be14b5d37ff4d3f3c7db7edb2767c801b0c

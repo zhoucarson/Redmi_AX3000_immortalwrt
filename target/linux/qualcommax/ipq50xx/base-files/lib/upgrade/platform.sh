@@ -380,8 +380,58 @@ cudy_p5_check_single_rootfs() {
 	fi
 }
 
+# Xiaomi stock bootloader: OTA tries the slot opposite flag_last_success.
+cr8806_current_slot() {
+	local param slot=""
+	for param in $(cat /proc/cmdline); do
+		case "$param" in
+		ubi.mtd=rootfs) [ -z "$slot" ] || return 1; slot=0 ;;
+		ubi.mtd=rootfs_1) [ -z "$slot" ] || return 1; slot=1 ;;
+		ubi.mtd=*) return 1 ;;
+		esac
+	done
+	[ -n "$slot" ] || return 1
+	echo "$slot"
+}
+
+cr8806_upgrade() {
+	local current ubi mtd capacity size
+	current="$(cr8806_current_slot)" || return 1
+	case "$current" in
+	0) CI_UBIPART=rootfs_1 ;;
+	1) CI_UBIPART=rootfs ;;
+	*) return 1 ;;
+	esac
+	mtd="$(find_mtd_index "$CI_UBIPART")"
+	[ -n "$mtd" ] || return 1
+	capacity="$(cat "/sys/class/mtd/mtd$mtd/size")" || return 1
+	size="$(wc -c < "$1")" || return 1
+	[ "$size" -gt 0 ] && [ "$size" -lt "$capacity" ] || return 1
+	fw_printenv >/dev/null || return 1
+	CI_SKIP_KERNEL_MTD=1
+	nand_upgrade_tar "$1" cat || return 1
+	ubi="$(nand_find_ubi "$CI_UBIPART")"
+	[ -n "$ubi" ] || return 1
+	[ "$(nand_find_volume "$ubi" kernel)" = "${ubi}_0" ] || return 1
+	[ "$(nand_find_volume "$ubi" rootfs)" = "${ubi}_1" ] || return 1
+	nand_do_restore_config && sync || return 1
+	fw_setenv -s - <<-EOF
+		flag_try_sys1_failed 0
+		flag_try_sys2_failed 0
+		flag_last_success $current
+		flag_ota_reboot 1
+		flag_boot_success
+	EOF
+}
+
 platform_check_image() {
 	case "$(board_name)" in
+	xiaomi,cr8806)
+		[ "$(tar xOf "$1" sysupgrade-xiaomi_cr8806/CONTROL)" = "BOARD=xiaomi_cr8806" ] &&
+			cr8806_current_slot >/dev/null &&
+			fw_printenv >/dev/null &&
+			nand_do_platform_check "$(board_name)" "$1"
+		;;
 	cudy,p5-ubootmod)
 		cudy_p5_check_single_rootfs &&
 			nand_do_platform_check "$(board_name)" "$1"
@@ -600,7 +650,15 @@ platform_do_upgrade() {
 		remove_oem_ubi_volume wifi_fw
 		nand_do_upgrade "$1"
 		;;
-	xiaomi,cr8806|\
+	xiaomi,cr8806)
+		if cr8806_upgrade "$1"; then
+			sync
+			umount -a
+			reboot -f
+		else
+			nand_do_upgrade_failed
+		fi
+		;;
 	xiaomi,ra80)
 		# Keep the stock dual-boot layout: upgrade the slot we are
 		# running from and leave the other slot untouched.
