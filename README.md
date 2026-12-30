@@ -6,7 +6,7 @@ Known issue:
 
 - Same as [openwrt-redmi-ax3000](https://github.com/hzyitc/openwrt-redmi-ax3000)
 
-Default login address: http://192.168.1.1 or http://immortalwrt.lan, username: __root__, password: _none_.
+Default login address: http://192.168.9.1 or http://immortalwrt.lan, username: __root__, password: _none_.
 
 How to build (Ubuntu 24)
 ============
@@ -21,17 +21,14 @@ sudo bash -c 'bash <(curl -s https://build-scripts.immortalwrt.org/init_build_en
 git clone https://github.com/kmiit/Redmi_AX3000_immortalwrt
 cd Redmi_AX3000_immortalwrt
 
-# Update and install feeds
-./scripts/feeds update -a
-./scripts/feeds install -a
-
-# Configure for your device
-make menuconfig
-# Or check CI scrip for basic config.
-
-# Build
-make -j$(nproc)
+# Build the tracked .config with Chinese LuCI, PassWall and Xray
+bash build-local.sh
 ```
+
+Use `bash build-passwall.sh` or `bash build-lan9.sh` to also export the
+verified image, manifest, checksums and build metadata under
+`firmware/passwall/` or `firmware/passwall-lan9/`. Both use the same
+LAN address on a fresh install. CI adds SDK and distribution targets.
 
 How To install
 ==============

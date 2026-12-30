@@ -1,4 +1,4 @@
-src-git packages https://github.com/immortalwrt/packages.git;openwrt-24.10
-src-git luci https://github.com/immortalwrt/luci.git;openwrt-24.10
-src-git routing https://github.com/openwrt/routing.git;openwrt-24.10
-src-git telephony https://github.com/openwrt/telephony.git;openwrt-24.10
+src-git packages https://github.com/immortalwrt/packages.git^c9704be2555700c0a887c1be6e6af8266eb7cd26
+src-git luci https://github.com/immortalwrt/luci.git^ae91dc6da042e94d8bcb1b4196c7d07374149e53
+src-git routing https://github.com/openwrt/routing.git^bf42dc68ac85371b348b2ddc46f34bfa5f81239c
+src-git telephony https://github.com/openwrt/telephony.git^695f4f4a733dfaf10922d24bf9dbdfd509b8a6d4
