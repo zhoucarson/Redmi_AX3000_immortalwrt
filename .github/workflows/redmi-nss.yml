@@ -4,7 +4,7 @@ on:
     inputs:
       variant:
         type: choice
-        options: [lite, passwall]
+        options: [lite, pro]
         default: lite
 permissions:
   contents: read
@@ -19,6 +19,8 @@ jobs:
           sudo apt-get install -y bzip2 g++ gawk gcc git glibc-source libncurses-dev make rsync
       - name: Test stock dual boot
         run: bash scripts/test-redmi-upgrade.sh
+      - name: Test wireless board selection
+        run: bash scripts/test-redmi-bdf.sh
       - name: Build and verify
         env:
           VARIANT: ${{ inputs.variant }}

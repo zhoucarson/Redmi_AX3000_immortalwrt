@@ -1,0 +1,2 @@
+config wireless 'bdf'
+	option mode 'auto'

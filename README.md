@@ -5,15 +5,24 @@ Experimental stock dual-slot build for Redmi AX3000 M81, based on
 Use the `redmi_ax3000-24.10` branch for the existing ImmortalWrt build.
 The upstream notes below describe the original multi-board distribution.
 
-On Linux use a fresh checkout. Both commands regenerate .config. Use separate
-build trees to keep the two sets of artifacts.
+## Redmi AX3000 三个版本
 
-```sh
-bash scripts/test-redmi-upgrade.sh
-bash build-nss.sh lite
-# Or build with PassWall, nftables and Xray
-bash build-nss.sh passwall
-```
+| 版本 | 构建入口 | 功能 |
+| --- | --- | --- |
+| Stable | 在 `redmi_ax3000-24.10` 执行 `bash build-passwall.sh` | 保留 ImmortalWrt 24.10 和 PassWall |
+| NSS Lite | `bash build-nss.sh lite` | 中文 LuCI、NSS 状态与连接、SQM、QoS、Mesh、ZRAM 和无线板级数据管理 |
+| NSS Pro | `bash build-nss.sh pro` | 在 Lite 基础上增加 PassWall、Xray、dnsmasq-full、usteer、DDNS 和 LED 控制 |
+
+Linux 构建会重新生成 `.config`。先执行 `bash scripts/test-redmi-bdf.sh` 和
+`bash scripts/test-redmi-upgrade.sh`。产物分别存放在 `firmware/nss-lite` 和
+`firmware/nss-pro`，旧参数 `passwall` 仍指向 Pro。两版的内核包需要分别保存。
+
+本分支只适用于原厂双分区的 M81 和 M79A 系列。M79B、CR881x、AX3000T 和改版单分区设备不在适配范围。请勿跨布局刷写或强制通过设备校验。
+
+1. 首次登录 192.168.9.1 后，在「系统 → AX3000」查看 2.4 GHz BDF，选择自动、M81、M79A 或仓库默认。也可用 `cr880x-bdf status` 查询，用 `cr880x-bdf auto`、`m81`、`m79a` 或 `default` 参数切换。重启后生效。优先使用自动模式，识别冲突或专用数据异常时保留默认文件。脚本不修改 ART。
+2. 在同一页面管理 NSS 总开关、无线加速、TCP/UDP 排除端口和 CPU 调频。重启后从「状态」查看 NSS 加速计数。建议保持 1008 MHz。已有部分 IPQ5000 在 1296 MHz 下不稳定的报告。
+3. ZRAM 初始配置为 64 MiB、LZ4。SQM 和 QoS 标记默认关闭。启用 SQM 前先填写实际上下行带宽，保留 WAN 口和 `nss-edma.qos` 脚本。Pro 默认禁用 usteer，需要漫游时再从启动项启用并配置无线网络。
+4. 使用 PassWall 后请分别验证直连、代理、DNS 和 IPv6 的路径。端口排除不能覆盖所有分流策略。
 
 Use the Redmi AX3000 NSS development workflow for manual CI builds.
 The upstream release workflow uses different settings. No package repository

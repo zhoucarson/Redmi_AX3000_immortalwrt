@@ -1,22 +1,6 @@
 #!/bin/sh /etc/rc.common
-# Select the PA-specific 2.4 GHz board data before S10boot loads ath11k.
 START=09
 
 boot() {
-	[ "$(board_name)" = xiaomi,cr8806 ] || return 0
-	local bdata pa id dir=/lib/firmware/ath11k/IPQ5018/hw1.0
-	bdata="$(find_mtd_part bdata)"
-	[ -n "$bdata" ] && [ -r "$bdata" ] || {
-		logger -t redmi-bdf "Cannot read bdata, keeping installed board data"
-		return 1
-	}
-	pa="$(tr '\000' '\n' < "$bdata" | sed -n 's/^wl_pa_type=//p' | head -n 1)"
-	case "$pa" in
-	epa) id=36 ;;
-	xpa|ipa) id=16 ;;
-	*) logger -t redmi-bdf "Unknown PA type, keeping installed board data"; return 1 ;;
-	esac
-	[ -s "$dir/board-redmi-$id.bin" ] || return 1
-	[ "$(readlink "$dir/board-2.bin")" = "board-redmi-$id.bin" ] ||
-		ln -sf "board-redmi-$id.bin" "$dir/board-2.bin"
+	/usr/sbin/cr880x-bdf boot
 }

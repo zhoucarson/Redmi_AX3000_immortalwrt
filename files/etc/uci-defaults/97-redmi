@@ -1,0 +1,14 @@
+#!/bin/sh
+[ "$(board_name)" = xiaomi,cr8806 ] || exit 0
+
+# Respect explicit swap settings restored from a backup.
+uci -q get 'system.@system[0].zram_size_mb' >/dev/null ||
+	uci set 'system.@system[0].zram_size_mb=64'
+uci -q get 'system.@system[0].zram_comp_algo' >/dev/null ||
+	uci set 'system.@system[0].zram_comp_algo=lz4'
+
+if [ -x /etc/init.d/usteer ] && ! uci -q get redmi.roaming >/dev/null; then
+	/etc/init.d/usteer disable || exit 1
+	uci set redmi.roaming=initialized
+fi
+exit 0

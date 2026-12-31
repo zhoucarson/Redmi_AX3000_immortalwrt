@@ -1,0 +1,8 @@
+{
+	"admin/system/redmi": {
+		"title": "AX3000",
+		"order": 46,
+		"action": { "type": "view", "path": "system/redmi" },
+		"depends": { "acl": [ "redmi-settings" ] }
+	}
+}

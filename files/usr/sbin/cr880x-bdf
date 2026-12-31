@@ -1,0 +1,93 @@
+#!/bin/sh
+. /lib/functions.sh
+
+dir=/lib/firmware/ath11k/IPQ5018/hw1.0
+board="$dir/board-2.bin"
+state=/tmp/cr880x-bdf.bound
+
+detect() {
+	local part
+	part="$(find_mtd_part bdata)"
+	[ -n "$part" ] && [ -r "$part" ] || return 1
+	tr '\000' '\n' < "$part" | awk -F= '
+	{
+		key = tolower($1)
+		value = toupper($2)
+		sub(/\r$/, "", value)
+		if (key == "wl_pa_type") {
+			if (value == "EPA") epa = 1
+			else if (value == "IPA" || value == "XPA") ipa = 1
+			else bad = 1
+		}
+		if (key ~ /^(model|model_name|board|board_id|board_name|hardware|product|device)$/) {
+			if (value ~ /^(M79B|CR881[689]|RD03V2)$/) bad = 1
+			if (value ~ /^(RA81|M81)$/) m81 = 1
+			if (value == "M79A") m79a = 1
+			if (value ~ /^CR880[689]$/) cr = 1
+		}
+	}
+	END {
+		if (bad || (epa && ipa) || ((m81 || epa) && (m79a || ipa || cr))) exit 1
+		if (m81 || epa) print "m81"
+		else if (m79a || ipa) print "m79a"
+		else exit 1
+	}'
+}
+
+verify() {
+	local result
+	result="$(sha256sum "$1")" || return 1
+	[ "${result%% *}" = "$2" ]
+}
+
+apply_bdf() {
+	local selected file="" hash original=/rom$board
+	local base=ddb6033373b7b4b05229e6210deeacf8c3c63df014d16ad01ec6ebb2874f6686
+	# Repair an overlay symlink left by the previous firmware once.
+	if [ -L "$board" ]; then
+		verify "$original" "$base" && cp "$original" "$board.new" &&
+			mv -f "$board.new" "$board" || return 1
+	fi
+	verify "$board" "$base" || return 1
+	selected="$mode"
+	if [ "$mode" = auto ]; then
+		selected="$(detect)" || {
+			logger -t cr880x-bdf 'Unknown or conflicting bdata, using default'
+			selected=default
+		}
+	fi
+	case "$selected" in
+	m81)
+		file="$dir/board-redmi-36.bin"
+		hash=9b8b44d34cb5a108ab9772d8125888daf0095b65de4e2a78e4a117adb9716a10 ;;
+	m79a)
+		file="$dir/board-redmi-16.bin"
+		hash=12c6412ad1de5911e704d288fcbc47932da37be15603813f2255f291ff017222 ;;
+	*) selected=default ;;
+	esac
+	# Bind only for this boot. The packaged default survives a failed selection.
+	if [ -n "$file" ]; then
+		if ! verify "$file" "$hash" || ! mount -o bind "$file" "$board"; then
+			logger -t cr880x-bdf "Cannot verify or mount $selected, using default"
+			selected=default
+		fi
+	fi
+	echo "$selected" > "$state" || return 1
+	logger -t cr880x-bdf "mode=$mode selected=$selected"
+}
+
+[ "$(board_name)" = xiaomi,cr8806 ] || exit 1
+mode="$(uci -q get redmi.bdf.mode)" || mode=auto
+case "${1:-status}" in
+auto|m81|m79a|default)
+	uci set "redmi.bdf.mode=$1" && uci commit redmi || exit 1
+	echo "BDF mode: $1. Reboot to apply." ;;
+status)
+	echo "Configured: $mode"
+	echo "Selected at boot: $(cat "$state" 2>/dev/null || echo unknown)"
+	sha256sum "$board" ;;
+boot)
+	[ ! -f "$state" ] || exit 0
+	apply_bdf || { logger -t cr880x-bdf 'Default BDF verification or setup failed'; exit 1; } ;;
+*) echo 'Usage: cr880x-bdf [status|auto|m81|m79a|default]' >&2; exit 2 ;;
+esac

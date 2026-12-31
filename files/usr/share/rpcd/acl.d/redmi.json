@@ -1,0 +1,16 @@
+{
+	"redmi-settings": {
+		"description": "Read and configure AX3000 board data and CPU frequency",
+		"read": {
+			"uci": [ "redmi", "pbuf", "nss" ],
+			"file": {
+				"/tmp/cr880x-bdf.bound": [ "read" ],
+				"/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq": [ "read" ],
+				"/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq": [ "read" ],
+				"/sys/devices/system/cpu/cpufreq/policy0/scaling_available_frequencies": [ "read" ],
+				"/sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors": [ "read" ]
+			}
+		},
+		"write": { "uci": [ "redmi", "pbuf", "nss" ] }
+	}
+}
