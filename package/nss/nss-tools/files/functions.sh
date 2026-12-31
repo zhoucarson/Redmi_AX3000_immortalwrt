@@ -95,6 +95,17 @@ nss_drv_mem_profile() {
 	return 0
 }
 
+# PCIe radios are optional on IPQ50xx. Report an actual probe failure.
+nss_load_ath11k_pci() {
+	local module
+	for module in /lib/modules/"$(uname -r)"/ath11k_pci.ko*; do
+		[ -f "$module" ] || continue
+		modprobe ath11k_pci || logger -p user.warn -t nss "Failed to load ath11k_pci"
+		break
+	done
+	return 0
+}
+
 # Hand nss.general.mem_profile to ath11k: auto (or unset) leaves the choice to
 # the driver, which goes by the RAM size; 1g, 512m and 256m force a row of its
 # table. Call between 'modprobe ath11k' and the bus modules - the profile is

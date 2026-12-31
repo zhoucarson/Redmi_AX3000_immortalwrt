@@ -57,17 +57,27 @@ function parseLoad(text) {
 	return cores;
 }
 
+var thermalZones;
 function readThermal() {
-	return L.resolveDefault(fs.list(THERMAL), []).then(function(dirs) {
-		return Promise.all(dirs.filter(function(d) {
-			return d.name.indexOf('thermal_zone') == 0;
-		}).map(function(d) {
+	if (!thermalZones)
+		thermalZones = L.resolveDefault(fs.list(THERMAL), []).then(function(dirs) {
+			return dirs.filter(function(d) { return d.name.indexOf('thermal_zone') == 0; });
+		});
+	return thermalZones.then(function(dirs) {
+		if (!dirs.length)
+			thermalZones = null;
+		return Promise.all(dirs.map(function(d) {
 			return Promise.all([
-				L.resolveDefault(fs.read(THERMAL + '/' + d.name + '/type'), null),
+				d.zoneType || L.resolveDefault(fs.read(THERMAL + '/' + d.name + '/type'), null),
 				L.resolveDefault(fs.read(THERMAL + '/' + d.name + '/temp'), null)
 			]).then(function(r) {
 				var t = parseInt(r[1], 10);
-				return (r[0] && !isNaN(t)) ? { type: r[0].trim(), temp: t / 1000 } : null;
+				if (!r[0] || isNaN(t)) {
+					thermalZones = null;
+					return null;
+				}
+				d.zoneType = r[0].trim();
+				return { type: d.zoneType, temp: t / 1000 };
 			});
 		}));
 	}).then(function(zones) {

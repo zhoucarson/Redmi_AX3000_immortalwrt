@@ -30,7 +30,16 @@ seed() {
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 if [[ $variant == pro ]]; then
-    ./scripts/feeds install -f -p passwall_packages xray-core
+    # -f overrides core packages, but cannot replace another feed's installed link.
+    xray_links=(package/feeds/*/xray-core)
+    if [[ ${#xray_links[@]} != 1 || ! ${xray_links[0]} -ef feeds/passwall_packages/xray-core ]]; then
+        ./scripts/feeds uninstall xray-core
+        ./scripts/feeds install -p passwall_packages xray-core
+    fi
+    [[ package/feeds/passwall_packages/xray-core -ef feeds/passwall_packages/xray-core ]]
+    xray_min=$(sed -n 's/^local xray_min_version = "\([0-9.]*\)"$/\1/p' \
+        package/feeds/passwall/luci-app-passwall/luasrc/passwall/util_xray.lua)
+    [[ $xray_min =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Missing PassWall Xray minimum version' >&2; exit 1; }
 fi
 seed > .config
 make defconfig
@@ -42,7 +51,38 @@ if grep -Eq '^CONFIG_(TARGET_MULTI_PROFILE|PACKAGE_ipq50xx-defaults)=y' .config;
     echo 'Unexpected multi-device or upstream network defaults' >&2
     exit 1
 fi
+if [[ $variant == pro && $device == xiaomi_cr8809-116m ]]; then
+    # Only this profile should ship open APs. Leave restored wireless configs intact.
+    wifi_defaults="$PWD/files/etc/board.d/98-cr8809-wifi"
+    ln scripts/cr8809-pro-wifi.sh "$wifi_defaults"
+    trap 'rm -f "$wifi_defaults"' EXIT
+    # Match the DDNS init script's enabled check without editing the pinned feed.
+    ddns_hook="$PWD/files/etc/hotplug.d/iface/95-ddns"
+    mkdir -p "$(dirname "$ddns_hook")"
+    (set -C; : > "$ddns_hook")
+    trap 'rm -f "$wifi_defaults" "$ddns_hook"' EXIT
+    patch --batch --fuzz=0 -o - package/feeds/packages/ddns-scripts/files/etc/hotplug.d/iface/ddns \
+        < scripts/cr8809-ddns-hotplug.patch > "$ddns_hook"
+    # Apply before LuCI compiles its templates, then restore the pinned feeds.
+    applied_patches=()
+    cleanup_pro() {
+        rm -f "$wifi_defaults" "$ddns_hook"
+        local patch
+        for patch in "${applied_patches[@]}"; do
+            git -C "feeds/${patch%%-*}" apply -R "$PWD/scripts/cr8809-$patch.patch"
+        done
+    }
+    trap cleanup_pro EXIT
+    for patch in luci-web passwall-web passwall-reload; do
+        git -C "feeds/${patch%%-*}" apply "$PWD/scripts/cr8809-$patch.patch"
+        applied_patches=("$patch" "${applied_patches[@]}")
+    done
+fi
 make -j3 V=s
+if [[ $variant == pro && $device == xiaomi_cr8809-116m ]]; then
+    cleanup_pro
+    trap - EXIT
+fi
 dest="$PWD/firmware/nss-$variant"
 [[ $device != xiaomi_cr8809-116m ]] || dest+="-$device"
 config="$PWD/.config"
@@ -52,6 +92,14 @@ manifest=(*-ipq50xx-$device.manifest)
 for p in "${packages[@]}"; do
     grep "^$p - " "${manifest[0]}"
 done
+if [[ $variant == pro ]]; then
+    xray_version=$(awk '$1 == "xray-core" {print $3}' "${manifest[0]}")
+    if [[ ! $xray_version =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]] ||
+       ! printf '%s\n' "$xray_min" "${xray_version%-r*}" | sort -VC; then
+        echo "PassWall requires Xray >= $xray_min, got $xray_version" >&2
+        exit 1
+    fi
+fi
 if [[ $variant == lite ]] && grep -Eq '^(luci-app-passwall|xray-core) - ' "${manifest[0]}"; then
     echo 'Unexpected proxy package in Lite' >&2
     exit 1

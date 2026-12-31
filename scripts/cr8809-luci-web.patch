@@ -1,0 +1,47 @@
+--- a/modules/luci-base/ucode/controller/admin/index.uc
++++ b/modules/luci-base/ucode/controller/admin/index.uc
+@@ -128,9 +128,20 @@
+ 		}
+ 
+ 		http.prepare_content('application/javascript; charset=UTF-8');
++		if (reqlang == dispatcher.lang && http.formvalue('v'))
++			http.header('Cache-Control', 'private, max-age=3600');
++
+ 		http.write('window.TR={');
++		let chunk = [];
+ 
+-		get_translations((key, val) => http.write(sprintf('"%08x":%J,', key, val)));
++		get_translations((key, val) => {
++			push(chunk, sprintf('"%08x":%J,', key, val));
++			if (length(chunk) >= 128) {
++				http.write(join('', chunk));
++				chunk = [];
++			}
++		});
++		http.write(join('', chunk));
+ 
+ 		http.write('};');
+ 	},
+--- a/themes/luci-theme-bootstrap/ucode/template/themes/bootstrap/header.ut
++++ b/themes/luci-theme-bootstrap/ucode/template/themes/bootstrap/header.ut
+@@ -41,7 +41,7 @@
+ 		{% if (css): %}
+ 		<style title="text/css">{{ css }}</style>
+ 		{% endif %}
+-		<script src="{{ dispatcher.build_url('admin/translations', dispatcher.lang) }}"></script>
++		<script src="{{ dispatcher.build_url('admin/translations', dispatcher.lang) }}?v={{ entityencode(version.distrevision || 'unknown') }}-{{ pkgs_update_time }}"></script>
+ 		<script src="{{ resource }}/cbi.js"></script>
+ 	</head>
+ 
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
+@@ -57,6 +57,9 @@
+ 	},
+ 
+ 	poll_status: function(includes, containers, first_load) {
++		if (!first_load && document.hidden)
++			return Promise.resolve();
++
+ 		return network.flushCache().then(L.bind(
+ 			this.invokeIncludesLoad, this, includes, first_load
+ 		)).then(function(results) {

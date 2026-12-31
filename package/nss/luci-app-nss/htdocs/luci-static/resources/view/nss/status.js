@@ -199,20 +199,47 @@ function renderStatus(d) {
 }
 
 return view.extend({
-	load: getStatus,
-
-	render: function(data) {
-		var container = E('div', {}, renderStatus(data));
-
-		poll.add(function() {
-			return getStatus().then(function(d) {
-				dom.content(container, renderStatus(d));
+	load: function() {
+		return L.require('view.status.include.16_nss_offload').then(function(summary) {
+			return summary.load().then(function(data) {
+				return { summary: summary, data: data };
 			});
-		}, 10);
+		});
+	},
+
+	render: function(initial) {
+		var summary = initial.summary;
+		var overview = E('div', {}, [ summary.render(initial.data) || _('No data') ]);
+		var report = E('div');
+		var details = E('details', {}, [ E('summary', {}, _('Details')), report ]);
+		var pending;
+
+		function refreshReport() {
+			if (!details.open || document.hidden || pending)
+				return pending;
+			if (!report.firstChild)
+				dom.content(report, _('Collecting data...'));
+			pending = getStatus().then(function(data) {
+				dom.content(report, renderStatus(data));
+			}).catch(function(err) {
+				dom.content(report, E('em', {}, [ String(err) ]));
+			}).finally(function() { pending = null; });
+			return pending;
+		}
+
+		details.addEventListener('toggle', refreshReport);
+		poll.add(refreshReport, 10);
+		poll.add(function() {
+			if (!document.hidden)
+				return summary.load().then(function(data) {
+					dom.content(overview, summary.render(data) || _('No data'));
+				});
+		}, 5);
 
 		return E('div', {}, [
 			E('h2', {}, _('NSS Offload')),
-			container
+			overview,
+			details
 		]);
 	},
 

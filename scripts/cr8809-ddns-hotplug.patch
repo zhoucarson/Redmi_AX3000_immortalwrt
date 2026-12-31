@@ -1,0 +1,10 @@
+--- a/files/etc/hotplug.d/iface/ddns
++++ b/files/etc/hotplug.d/iface/ddns
+@@ -10,3 +10,6 @@
+-	local interface
++	local interface enabled
++
++	config_get_bool enabled "$cfg" enabled 0
++	[ "$enabled" = 1 ] || return 0
+ 
+ 	config_get interface $cfg interface wan

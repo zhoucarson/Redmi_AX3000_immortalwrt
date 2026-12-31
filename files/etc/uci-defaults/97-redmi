@@ -4,6 +4,14 @@ case "$(board_name)" in
 	*) exit 0 ;;
 esac
 
+# Migrate only the stock UTC pair. Keep custom time zones on upgrade.
+if [ "$(board_name)" = xiaomi,cr8809-116m ] &&
+	[ "$(uci -q get 'system.@system[0].timezone')" = GMT0 ] &&
+	[ "$(uci -q get 'system.@system[0].zonename')" = UTC ]; then
+	uci set 'system.@system[0].timezone=CST-8' || exit 1
+	uci set 'system.@system[0].zonename=Asia/Shanghai' || exit 1
+fi
+
 # Respect explicit swap settings restored from a backup.
 uci -q get 'system.@system[0].zram_size_mb' >/dev/null ||
 	uci set 'system.@system[0].zram_size_mb=64'

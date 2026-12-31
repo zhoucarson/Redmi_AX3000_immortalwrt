@@ -1,0 +1,29 @@
+ath11k: refresh the RX channel after a successful vdev channel change
+
+A CSA can replace a channel context without invoking add_chanctx.
+Refresh the single-channel radio's survey and RX fallback channel after
+firmware confirms start/restart. Leave it unchanged on setup failure.
+
+--- a/drivers/net/wireless/ath/ath11k/mac.c
++++ b/drivers/net/wireless/ath/ath11k/mac.c
+@@ -8275,6 +8275,11 @@
+ 		return ret;
+ 	}
+ 
++	/* A channel switch can bypass add_chanctx. */
++	spin_lock_bh(&ar->data_lock);
++	ar->rx_channel = chandef->chan;
++	spin_unlock_bh(&ar->data_lock);
++
+ 	/* TODO: For now we only set TPC power here. However when
+ 	 * channel changes, say CSA, it should be updated again.
+ 	 */
+@@ -8423,8 +8428,6 @@
+ 	 * should be available for the channel switch now.
+ 	 */
+ 
+-	/* TODO: Update ar->rx_channel */
+-
+ 	for (i = 0; i < n_vifs; i++) {
+ 		arvif = ath11k_vif_to_arvif(vifs[i].vif);
+ 

@@ -54,7 +54,7 @@ wifi_load() {
 	# pools would silently stay at their defaults. nss-dwmac-up sizes them
 	# after the arm, on every path.
 	modprobe ath11k_ahb 2>/dev/null
-	modprobe ath11k_pci 2>/dev/null
+	nss_load_ath11k_pci
 }
 
 # The DSA driver did the SerDes/uniphy bring-up at boot; take the switch

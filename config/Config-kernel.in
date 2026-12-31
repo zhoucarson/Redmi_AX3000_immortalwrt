@@ -371,6 +371,14 @@ config KERNEL_KALLSYMS
 	help
 	  This will give you more information in stack traces from kernel oopses.
 
+config KERNEL_KALLSYMS_UNCOMPRESSED
+	bool "Keep the kernel symbol table uncompressed"
+	depends on KERNEL_KALLSYMS
+	default y
+	help
+	  Disable to reduce resident symbol table memory at the cost of a
+	  potentially larger compressed kernel image.
+
 config KERNEL_FTRACE
 	bool "Compile the kernel with tracing support"
 	depends on !TARGET_uml

@@ -1,0 +1,78 @@
+--- a/luci-app-passwall/luasrc/controller/passwall.lua
++++ b/luci-app-passwall/luasrc/controller/passwall.lua
+@@ -337,7 +337,7 @@
+ 	luci.sys.call("echo '' > /tmp/log/passwall.log")
+ end
+ 
+-local function read_resource_sample()
++local function read_resource_sample(running)
+ 	local processes = fs.dir("/proc")
+ 	if not processes then
+ 		return
+@@ -349,6 +349,19 @@
+ 			local path = "/proc/" .. pid
+ 			local cmdline = fs.readfile(path .. "/cmdline")
+ 			if cmdline and cmdline:find(appname .. "/", 1, true) then
++				local function has(s)
++					return cmdline:find(s, 1, true) ~= nil
++				end
++				if has(api.TMP_PATH .. "/bin/") then
++					if has("default") then
++						if has("global") then running.core = true end
++						if has("chinadns_ng") then running.chinadns = true end
++					end
++					if has("haproxy") then running.haproxy = true end
++				end
++				if has(api.TMP_PATH .. "/acl/default/smartdns.conf") then
++					running.smartdns = true
++				end
+ 				local stat = fs.readfile(path .. "/stat") or ""
+ 				local fields = {}
+ 				-- comm 字段位于括号中，其中可能包含空格和右括号。
+@@ -382,26 +395,25 @@
+ end
+ 
+ function index_status()
+-	local e = {}
++	local running = {}
++	local e = {resource_sample = read_resource_sample(running)}
+ 	local dns_shunt = uci_get("@global[0]", "dns_shunt") or "dnsmasq"
+ 	if dns_shunt == "smartdns" then
+-		local config_file = api.TMP_PATH .. "/acl/default/smartdns.conf"
+-		e.dns_mode_status = luci.sys.call("/bin/busybox top -bn1 | grep -v 'grep' | grep -F %s | grep 'smartdns' >/dev/null" % util.shellquote(config_file)) == 0
++		e.dns_mode_status = running.smartdns or false
+ 	elseif dns_shunt == "chinadns-ng" then
+-		e.dns_mode_status = luci.sys.call("/bin/busybox top -bn1 | grep -v 'grep' | grep '%s/bin/' | grep 'default' | grep 'chinadns_ng' >/dev/null" % api.TMP_PATH) == 0
++		e.dns_mode_status = running.chinadns or false
+ 	else
+ 		e.dns_mode_status = luci.sys.call("netstat -apn | grep ':15353 ' >/dev/null") == 0
+ 	end
+ 
+ 	e.haproxy_status = "-1"
+ 	if api.is_finded("haproxy") then
+-		e.haproxy_status = (luci.sys.call("/bin/busybox top -bn1 | grep -v 'grep' | grep '%s/bin/' | grep haproxy >/dev/null" % appname) == 0) and "0" or "1"
++		e.haproxy_status = running.haproxy and "0" or "1"
+ 	end
+ 
+ 	if api.get_cache_var("ENABLED_DEFAULT_ACL") == "1" then
+-		e["core_status"] = luci.sys.call("/bin/busybox top -bn1 | grep -v 'grep' | grep '%s/bin/' | grep 'default' | grep 'global' >/dev/null" % api.TMP_PATH) == 0
+-	end
+-	e.resource_sample = read_resource_sample()
++		e.core_status = running.core or false
++	end
+ 	http_write_json(e)
+ end
+ 
+--- a/luci-app-passwall/luasrc/view/passwall/global/status.htm
++++ b/luci-app-passwall/luasrc/view/passwall/global/status.htm
+@@ -253,6 +253,10 @@
+ 
+ 		var statusPollCount = 0;
+ 		function pollStatus() {
++			if (document.hidden) {
++				document.addEventListener('visibilitychange', pollStatus, { once: true });
++				return;
++			}
+ 			XHR.get('<%=api.url("index_status")%>', null,
+ 			function (x, data) {
+ 				statusPollCount++;

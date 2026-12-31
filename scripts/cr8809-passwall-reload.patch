@@ -1,0 +1,233 @@
+diff --git a/luci-app-passwall/root/etc/init.d/passwall b/luci-app-passwall/root/etc/init.d/passwall
+index 525f71d..8f7da7a 100755
+--- a/luci-app-passwall/root/etc/init.d/passwall
++++ b/luci-app-passwall/root/etc/init.d/passwall
+@@ -92,6 +92,18 @@ restart() {
+ 		unset_lock
+ 		return 1
+ 	fi
++	# Preserve DNS and nftables for policy-only changes. Keep explicit
++	# boot, cron and update actions on their normal lifecycle.
++	if [ -z "$action" ] && [ -s "$TMP_PATH/xray-policy/base" ]; then
++		sh "$APP_PATH/xray-policy.sh" apply 9>&-
++		local result=$?
++		case "$result" in
++			0) unset_lock; return 0 ;;
++			2) ;; # topology or runtime changed
++			*) log 0 "Xray policy activation failed. Check runtime before retrying."
++				unset_lock; return 1 ;;
++		esac
++	fi
+ 	# PASSWALL_RESTART 标记本次停服属于重启流程，符合条件时由 start_dns() 重启 dnsmasq。
+ 	PASSWALL_RESTART=1 "$APP_FILE" stop "$action" 9>&-
+ 	"$APP_FILE" start "$action" 9>&-
+diff --git a/luci-app-passwall/root/usr/share/passwall/app.sh b/luci-app-passwall/root/usr/share/passwall/app.sh
+index 8c35432..f0461d3 100755
+--- a/luci-app-passwall/root/usr/share/passwall/app.sh
++++ b/luci-app-passwall/root/usr/share/passwall/app.sh
+@@ -309,6 +309,11 @@ run_xray() {
+ 	}
+ 	if [ "${status}" = 0 ]; then
+ 		ln_run "$XRAY_BIN" "xray" "${log_file}" run -c "$config_file"
++		if [ "$config_file" = "$GLOBAL_ACL_PATH/global.json" ] && [ "$run_in_global" = 1 ] &&
++			[ "$(config_n_get "$node" protocol)" = _balancing ]; then
++			(umask 077; mkdir -p "$TMP_PATH/xray-policy" &&
++				printf '%s\n' "$_json_arg" >"$TMP_PATH/xray-policy/args")
++		fi
+ 	else
+ 		log_i18n 0 "%s failed to start because configuration file %s failed validation. Error details:" "Xray" "$config_file"
+ 		cat ${test_log_file} >> ${LOG_FILE}
+@@ -1785,6 +1790,9 @@ start() {
+ 		}
+ 	fi
+ 
++	if [ -s "$TMP_PATH/xray-policy/args" ]; then
++		sh "$APP_PATH/xray-policy.sh" snapshot
++	fi
+ 	start_crontab "$1"
+ 	log 0 "$(i18n "Running complete!")\n"
+ 
+diff --git a/luci-app-passwall/root/usr/share/passwall/monitor.sh b/luci-app-passwall/root/usr/share/passwall/monitor.sh
+index 76f7095..5d1f88e 100755
+--- a/luci-app-passwall/root/usr/share/passwall/monitor.sh
++++ b/luci-app-passwall/root/usr/share/passwall/monitor.sh
+@@ -38,14 +38,22 @@ while [ "$ENABLED" -eq 1 ]; do
+ 
+ 		current_start_time=$(get_process_start_time "$pid")
+ 		if [ -z "$current_start_time" ] || [ "$current_start_time" != "$start_time" ]; then
++			# The PID may be stale during a planned core handover.
++			exec 8>"$LOCK_PATH/passwall_xray.lock"
++			flock -xn 8 || { exec 8>&-; continue; }
++			if [ "$(head -n 1 "$file")" != "$pid" ]; then
++				exec 8>&-
++				continue
++			fi
+ 			restart_count=$((restart_count + 1))
+ 			echo "$restart_count" > "$stats_file"
+ 			#echo "${cmd} 进程挂掉，重启" >> /tmp/log/passwall.log
+-			pid=$(sh -c "nohup ${cmd} & echo \$!" 9>&-)
++			pid=$(sh -c "nohup ${cmd} & echo \$!" 8>&- 9>&-)
+ 			{
+ 				printf '%s\n' "$pid" "$(get_process_start_time "$pid")"
+ 				printf '%s\n' "$cmd"
+ 			} > "$file"
++			exec 8>&-
+ 			sleep 1 9>&-
+ 		fi
+ 	done
+diff --git a/luci-app-passwall/root/usr/share/passwall/xray-policy.sh b/luci-app-passwall/root/usr/share/passwall/xray-policy.sh
+new file mode 100644
+index 0000000..30da44d
+--- /dev/null
++++ b/luci-app-passwall/root/usr/share/passwall/xray-policy.sh
+@@ -0,0 +1,150 @@
++#!/bin/sh
++# Called under the init lock. Only the active Xray group's policy may change.
++# 0 = applied, 1 = rejected (keep old runtime), 2 = normal restart required.
++. /usr/share/passwall/utils.sh
++umask 077
++state="$TMP_PATH/xray-policy"
++conf="$TMP_ACL_PATH/default/global.json"
++bin="$TMP_BIN_PATH/xray"
++node=$(config_n_get '@global[0]' node)
++case "$node" in ''|*[!A-Za-z0-9_]*) exit 2;; esac
++[ "$(config_n_get "$node" protocol)" = _balancing ] || exit 2
++[ "$(config_n_get "$node" type)" = Xray ] || exit 2
++[ "$(config_n_get '@global[0]' acl_enable 0)" = 0 ] || exit 2
++[ "$(config_n_get '@global[0]' socks_enabled 0)" = 0 ] || exit 2
++[ "$(config_n_get '@global[0]' dns_shunt)" = chinadns-ng ] || exit 2
++[ "$(config_n_get '@global[0]' dns_mode)" = tcp ] || exit 2
++[ -z "$(uci -q changes passwall)" ] || exit 2
++
++# Keep the hashes, never another copy of the node database.
++fingerprint() (
++	set -o pipefail
++	uci -q show passwall | awk -v p="passwall.$node." '
++		index($0,p)==1 && substr($0,length(p)+1) ~ /^(balancingStrategy|expected|maxRTT|tolerance|probeInterval|useCustomProbeUrl|probeUrl)=/ {next}
++		{print}
++	' | sha256sum || exit 1
++	sha256sum "$USER_RULES_PATH"/* "$RULES_PATH"/* || exit 1
++	uci -q show passwall | sha256sum
++)
++
++if [ "$1" = snapshot ]; then
++	[ -s "$state/args" ] || exit 2
++	fingerprint >"$state/base" || { rm -f "$state/base"; exit 2; }
++	exit 0
++fi
++[ -s "$state/base" ] && [ -s "$state/args" ] && [ -s "$conf" ] || exit 2
++[ -x "$bin" ] && pidof chinadns-ng >/dev/null || exit 2
++nft list chain inet passwall PSW_NAT >/dev/null 2>&1 || exit 2
++work=$(mktemp -d "$state/check.XXXXXX") || exit 2
++trap 'rm -f "$work"/base "$work"/next.json "$work"/old "$work"/record; rmdir "$work"' EXIT
++fingerprint >"$work/base" || exit 2
++cmp -s "$state/base" "$work/base" && exit 2
++[ "$(sed '$d' "$state/base")" = "$(sed '$d' "$work/base")" ] || exit 2
++
++# Regenerate using the feed's normal generator without spawning helpers or
++# appending to direct_node_list. Reject invalid JSON before touching Xray.
++lua - "$state/args" "$conf" >"$work/next.json" <<'LUA' || exit $?
++local args, current = arg[1], arg[2]
++arg = {}
++local json = require "luci.jsonc"
++local function read(path)
++	local f = assert(io.open(path))
++	local data = f:read("*a")
++	f:close()
++	return assert(json.parse(data))
++end
++local options = read(args)
++options.no_run = "1"
++local old = read(current)
++local gen = require "luci.passwall.util_xray"
++local raw = assert(gen.gen_config(options))
++local new = assert(json.parse(raw))
++local function equal(a, b)
++	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
++	for k, v in pairs(a) do if not equal(v, b[k]) then return false end end
++	for k in pairs(b) do if a[k] == nil then return false end end
++	return true
++end
++for _, c in ipairs({old, new}) do
++	local groups = c.routing and c.routing.balancers
++	if not groups or #groups == 0 or #groups[1].selector == 0 then os.exit(1) end
++	if #groups ~= 1 then os.exit(2) end
++	c.observatory, c.burstObservatory, groups[1].strategy = nil, nil, nil
++end
++if not equal(old, new) then os.exit(2) end
++io.write(raw)
++LUA
++export XRAY_LOCATION_ASSET="$TMP_PATH2/geodata"
++ulimit -n 65535
++timeout 30 "$bin" run -test -c "$work/next.json" >/dev/null 2>&1 || exit 1
++fingerprint | cmp -s - "$work/base" || exit 1
++
++# Serialize the handover with monitor.sh and verify the tracked process.
++exec 8>"$LOCK_PATH/passwall_xray.lock"
++flock -x 8 || exit 1
++record=$(grep -lF "$conf" "$TMP_SCRIPT_FUNC_PATH"/* 2>/dev/null)
++[ -f "$record" ] || exit 2
++{ read -r pid; read -r born; } <"$record"
++case "$pid" in ''|*[!0-9]*) exit 2;; esac
++[ "$pid" -gt 1 ] && [ -n "$born" ] && [ "$born" = "$(get_process_start_time "$pid")" ] || exit 2
++[ "$(tr '\000' ' ' <"/proc/$pid/cmdline")" = "$bin run -c $conf " ] || exit 2
++# Require the same TCP and UDP listeners, including transparent proxy ports.
++inbound=$(jsonfilter -i "$conf" -e '@.inbounds[*].port') || exit 2
++[ -n "$inbound" ] || exit 2
++listeners() {
++	netstat -lnptu 2>/dev/null | awk -v pid="$1" -v ports="$inbound" '
++		BEGIN { n=split(ports,p,/[[:space:]]+/); for(i=1;i<=n;i++) wanted[p[i]]=1 }
++		index($NF,pid "/")==1 { a=$4; sub(/^.*:/,"",a); if (wanted[a]) print $1, $4 }
++	' | sort
++}
++ports=$(listeners "$pid")
++[ -n "$ports" ] || exit 2
++output=/dev/null
++[ "$(config_n_get '@global[0]' log_node 1)" = 1 ] && output="$TMP_ACL_PATH/default/global.log"
++
++launch() {
++	local child started i
++	NO_REC_PROCESS=1 ln_run "$bin" xray "$output" run -c "$conf" 8>&- || return 1
++	child=$!
++	started=$(get_process_start_time "$child")
++	for i in 1 2 3 4 5 6; do
++		kill -0 "$child" 2>/dev/null || return 1
++		if [ -n "$started" ] && [ "$(listeners "$child")" = "$ports" ]; then
++			{ printf '%s\n' "$child" "$started"; sed '1,2d' "$record"; } >"$work/record" &&
++				mv -f "$work/record" "$record" && return 0
++			break
++		fi
++		sleep 1
++	done
++	kill "$child" 2>/dev/null
++	wait "$child" 2>/dev/null
++	return 1
++}
++
++ln "$conf" "$work/old" || exit 1
++mv -f "$work/next.json" "$conf" || exit 1
++if ! kill "$pid"; then
++	mv -f "$work/old" "$conf"
++	exit 1
++fi
++# Avoid a one-second hole on targets where BusyBox sleep only accepts integers.
++lua - "$pid" <<'LUA'
++local nixio = require "nixio"
++for i = 1, 100 do
++	if not nixio.kill(tonumber(arg[1]), 0) then break end
++	nixio.nanosleep(0, 50000000)
++end
++LUA
++if [ "$born" = "$(get_process_start_time "$pid")" ]; then
++	mv -f "$work/old" "$conf"
++	exit 1
++fi
++if launch; then
++	mv -f "$work/base" "$state/base" || rm -f "$state/base"
++	log 0 "Xray policy switched. DNS and firewall retained."
++	exit 0
++fi
++mv -f "$work/old" "$conf" || exit 2
++launch || exit 2
++log 0 "Xray startup failed. Restored previous runtime."
++exit 1

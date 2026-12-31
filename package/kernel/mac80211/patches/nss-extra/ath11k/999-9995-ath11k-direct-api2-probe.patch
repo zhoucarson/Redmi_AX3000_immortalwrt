@@ -1,0 +1,16 @@
+Probe optional ath11k API 2 images directly on AHB. API 1 uses split
+firmware, so missing API 2 files should not invoke userspace hotplug.
+Keep userspace fallback for board data and calibration requests.
+
+--- a/drivers/net/wireless/ath/ath11k/core.c
++++ b/drivers/net/wireless/ath/ath11k/core.c
+@@ -1921,5 +1921,8 @@
+ 	ath11k_core_create_firmware_path(ab, file, path, sizeof(path));
+ 
+-	ret = firmware_request_nowarn(&fw, path, ab->dev);
++	if (ab->hif.bus == ATH11K_BUS_AHB && !strcmp(file, ATH11K_FW_API2_FILE))
++		ret = request_firmware_direct(&fw, path, ab->dev);
++	else
++		ret = firmware_request_nowarn(&fw, path, ab->dev);
+ 	if (ret)
+ 		return ERR_PTR(ret);
