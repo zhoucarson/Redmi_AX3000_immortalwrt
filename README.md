@@ -32,6 +32,8 @@ LAN address on a fresh install. CI adds SDK and distribution targets.
 
 How To install
 ==============
+[中文刷机教程与注意事项（Stable / NSS Lite / NSS Pro）](FLASHING.md)
+
 > Please refer to https://github.com/hzyitc/openwrt-redmi-ax3000?tab=readme-ov-file#how-to-install
 
 

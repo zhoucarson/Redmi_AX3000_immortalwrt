@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: (GPL-2.0+)
+#include "ipq5000-ax3000.dts"
+
+/ {
+	model = "Xiaomi CR8809 (M79A, 116.5 MiB)";
+	compatible = "xiaomi,cr8809-116m", "qcom,ipq5018";
+
+	reserved-memory {
+		/* bootloader and SBL already reserve 0x4a800000..0x4aafffff. */
+		tz_apps@4a400000 {
+			reg = <0x0 0x4a400000 0x0 0x400000>;
+		};
+	};
+};

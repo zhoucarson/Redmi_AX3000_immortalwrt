@@ -13,6 +13,7 @@ board=$(board_name)
 case "$FIRMWARE" in
 "ath11k/IPQ5018/hw1.0/board_id-ahb-c000000.wifi")
 	case "$board" in
+	xiaomi,cr8809-116m|\
 	redmi,ax3000)
 		case "$(strings /dev/mtdblock15 | sed -n 's/^wl_pa_type=//p' | head -n 1)" in
 		epa) set_board_id 0x24 ;;

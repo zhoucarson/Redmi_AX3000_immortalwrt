@@ -1,0 +1,11 @@
+The notifier receives events from all PHYs, including those on the
+external switch. qca_ssdk_phy_addr_to_port returns 0 for an unmapped
+PHY. MP physical ports are one-based. Do not dispatch those events.
+
+--- a/src/init/ssdk_init.c
++++ b/src/init/ssdk_init.c
+@@ -2311 +2311,3 @@ ssdk_dev_event
+-					rv = p_api->adpt_port_netdev_notify_set(priv, port_id);
++					if (!port_id)
++						return NOTIFY_DONE;
++					rv = p_api->adpt_port_netdev_notify_set(priv, port_id);

@@ -17,6 +17,23 @@ define Device/redmi_ax3000
 endef
 TARGET_DEVICES += redmi_ax3000
 
+define Device/xiaomi_cr8809-116m
+  $(call Device/FitImage)
+  $(call Device/UbiFit)
+  SOC := ipq5000
+  DEVICE_VENDOR := Xiaomi
+  DEVICE_MODEL := CR8809
+  DEVICE_VARIANT := M79A 116.5 MiB single UBI
+  DEVICE_DTS := ipq5000-cr8809-116m
+  IMAGE_SIZE := 119296k
+  IMAGE/factory.ubi := append-ubi | check-size
+  BLOCKSIZE := 128k
+  PAGESIZE := 2048
+  DEVICE_DTS_CONFIG := config@mp02.1
+  DEVICE_PACKAGES := ipq-wifi-redmi_ax3000
+endef
+TARGET_DEVICES += xiaomi_cr8809-116m
+
 define Device/cmcc_rax3000q
   $(call Device/FitImage)
   $(call Device/UbiFit)

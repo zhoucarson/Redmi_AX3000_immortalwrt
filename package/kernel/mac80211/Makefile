@@ -277,6 +277,12 @@ config-$(CONFIG_LEDS_TRIGGERS) += MAC80211_LEDS
 
 C_DEFINES=
 
+PKG_CONFIG_DEPENDS += CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_cr8809-116m
+ifeq ($(CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_cr8809-116m),y)
+	# QCN6122 uses one TX ring. Keep the reduced RX buffers on 256 MiB.
+	C_DEFINES += -DDP_TX_COMP_RING_SIZE=4096
+endif
+
 ifeq ($(BUILD_VARIANT),smallbuffers)
 	C_DEFINES+= -DCONFIG_ATH10K_SMALLBUFFERS
 endif

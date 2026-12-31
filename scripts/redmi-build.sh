@@ -15,9 +15,26 @@ install_feeds() (
     ./scripts/feeds install -a
 )
 
+device=redmi_ax3000
+case ${2:-default} in
+    default) ;;
+    cr8809-116m)
+        device=xiaomi_cr8809-116m
+        packages+=(zram-swap kmod-zram kmod-lib-lz4)
+        ;;
+    *) exit 2 ;;
+esac
+
 configure() {
+    sed -i -E "/^# CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_(redmi_ax3000|xiaomi_cr8809-116m) is not set$/d
+        /^CONFIG_TARGET_/s/DEVICE_(redmi_ax3000|xiaomi_cr8809-116m)/DEVICE_$device/" .config
+    if [[ $device == xiaomi_cr8809-116m ]]; then
+        sed -i -E '/^(# )?CONFIG_(PACKAGE_(zram-swap|kmod-zram|kmod-lib-lz4)|ZRAM_DEF_COMP_[A-Z0-9]+)(=| )/d' .config
+        printf '%s\n' CONFIG_PACKAGE_zram-swap=y CONFIG_PACKAGE_kmod-zram=y \
+            CONFIG_PACKAGE_kmod-lib-lz4=y CONFIG_ZRAM_DEF_COMP_LZ4=y >> .config
+    fi
     make defconfig
-    grep -Fx CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_redmi_ax3000=y .config
+    grep -Fx "CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_$device=y" .config
     grep -Fx CONFIG_PACKAGE_dnsmasq_full_nftset=y .config
     for p in "${packages[@]}"; do
         grep -Fx "CONFIG_PACKAGE_$p=y" .config
@@ -25,11 +42,11 @@ configure() {
 }
 
 verify() {
-    local manifests=("$out"/*-ipq50xx-redmi_ax3000.manifest)
-    local images=("$out"/*-ipq50xx-redmi_ax3000-squashfs-factory.ubi)
+    local manifests=("$out"/*-ipq50xx-$device.manifest)
+    local images=("$out"/*-ipq50xx-$device-squashfs-factory.ubi)
     [[ ${#manifests[@]} == 1 && -s ${manifests[0]} &&
        ${#images[@]} == 1 && -s ${images[0]} ]] || {
-        echo 'Expected one Redmi AX3000 manifest and factory UBI' >&2
+        echo 'Expected one device manifest and factory UBI' >&2
         return 1
     }
     for p in "${packages[@]}"; do
@@ -48,8 +65,15 @@ case "$1" in
         make -j3 V=s
         verify
         if [[ $1 != local ]]; then
+            if [[ $device == xiaomi_cr8809-116m ]]; then
+                dest="firmware/$1-$device"
+                mkdir -p "$dest"
+                cp .config "$out"/{*-ipq50xx-$device-squashfs-factory.ubi,*-ipq50xx-$device-squashfs-sysupgrade.bin,*-ipq50xx-$device.manifest,*.buildinfo} "$dest/"
+                (cd "$dest" && sha256sum -b .config *.ubi *.bin *.manifest *.buildinfo > sha256sums)
+                exit
+            fi
             mkdir -p "firmware/$1"
-            cp .config "$out"/{*-ipq50xx-redmi_ax3000-squashfs-factory.ubi,*-ipq50xx-redmi_ax3000.manifest,sha256sums,*.buildinfo} "firmware/$1/"
+            cp .config "$out"/{*-ipq50xx-$device-squashfs-factory.ubi,*-ipq50xx-$device.manifest,sha256sums,*.buildinfo} "firmware/$1/"
         fi
         ;;
     *) exit 2 ;;

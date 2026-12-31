@@ -1,0 +1,8 @@
+#!/bin/sh
+[ "$(board_name)" = xiaomi,cr8809-116m ] || exit 0
+
+uci -q get 'system.@system[0].zram_size_mb' >/dev/null ||
+	uci set 'system.@system[0].zram_size_mb=64' || exit 1
+uci -q get 'system.@system[0].zram_comp_algo' >/dev/null ||
+	uci set 'system.@system[0].zram_comp_algo=lz4' || exit 1
+exit 0

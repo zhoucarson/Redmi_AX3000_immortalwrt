@@ -4,23 +4,25 @@ Date: Sun, 8 Sep 2024 16:52:04 +0800
 Subject: [PATCH 1/1] ath11k: reduce dma buffer to save memeory
 
 ---
- drivers/net/wireless/ath/ath11k/dp.h | 10 +++++-----
- 1 file changed, 5 insertions(+), 5 deletions(-)
+ drivers/net/wireless/ath/ath11k/dp.h | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/net/wireless/ath/ath11k/dp.h b/drivers/net/wireless/ath/ath11k/dp.h
 index 2f6dd69..7aa7892 100644
 --- a/drivers/net/wireless/ath/ath11k/dp.h
 +++ b/drivers/net/wireless/ath/ath11k/dp.h
-@@ -205,7 +205,7 @@ struct ath11k_pdev_dp {
+@@ -205,7 +205,9 @@ struct ath11k_pdev_dp {
  #define DP_WBM_RELEASE_RING_SIZE	64
  #define DP_TCL_DATA_RING_SIZE		512
  #define DP_TCL_DATA_RING_SIZE_WCN6750	2048
 -#define DP_TX_COMP_RING_SIZE		32768
++#ifndef DP_TX_COMP_RING_SIZE
 +#define DP_TX_COMP_RING_SIZE		2048
++#endif
  #define DP_TX_IDR_SIZE			DP_TX_COMP_RING_SIZE
  #define DP_TCL_CMD_RING_SIZE		32
  #define DP_TCL_STATUS_RING_SIZE		32
-@@ -216,12 +216,12 @@ struct ath11k_pdev_dp {
+@@ -216,12 +218,12 @@ struct ath11k_pdev_dp {
  #define DP_REO_EXCEPTION_RING_SIZE	128
  #define DP_REO_CMD_RING_SIZE		256
  #define DP_REO_STATUS_RING_SIZE		2048
