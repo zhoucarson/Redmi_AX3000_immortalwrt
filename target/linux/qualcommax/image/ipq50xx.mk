@@ -347,6 +347,26 @@ define Device/xiaomi_cr8806
 endef
 TARGET_DEVICES += xiaomi_cr8806
 
+define Device/xiaomi_cr8809-116m
+	$(call Device/FitImage)
+	$(call Device/UbiFit)
+	DEVICE_VENDOR := Xiaomi
+	DEVICE_MODEL := CR8809
+	DEVICE_VARIANT := M79A 116.5 MiB single UBI
+	DEVICE_DTS := ipq5018-cr8809-116m
+	IMAGE_SIZE := 119296k
+	IMAGE/factory.ubi := append-ubi | check-size
+	DEVICE_DTS_CONFIG := config@mp02.1
+	SOC := ipq5018
+	BLOCKSIZE := 128k
+	PAGESIZE := 2048
+	NAND_SIZE := 128m
+	DEVICE_PACKAGES := \
+		ath11k-firmware-ipq5018-qcn6122 \
+		ipq-wifi-xiaomi_cr8806
+endef
+TARGET_DEVICES += xiaomi_cr8809-116m
+
 define Device/xiaomi_ra80
 	$(call Device/FitImage)
 	$(call Device/UbiFit)

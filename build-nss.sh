@@ -17,26 +17,37 @@ case ${1:-lite} in
     *) echo 'Usage: bash build-nss.sh [lite|pro]' >&2; exit 2 ;;
 esac
 
+device=xiaomi_cr8806
+case ${2:-default} in
+    default) ;;
+    cr8809-116m) device=xiaomi_cr8809-116m ;;
+    *) exit 2 ;;
+esac
+seed() {
+    sed "s/DEVICE_xiaomi_cr8806=/DEVICE_$device=/" "${fragments[@]}"
+}
+
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 if [[ $variant == pro ]]; then
     ./scripts/feeds install -f -p passwall_packages xray-core
 fi
-cat "${fragments[@]}" > .config
+seed > .config
 make defconfig
 while IFS= read -r option; do
     [[ $option == CONFIG_*=* ]] || continue
     grep -Fxq "$option" .config || { echo "Missing: $option" >&2; exit 1; }
-done < <(cat "${fragments[@]}")
+done < <(seed)
 if grep -Eq '^CONFIG_(TARGET_MULTI_PROFILE|PACKAGE_ipq50xx-defaults)=y' .config; then
     echo 'Unexpected multi-device or upstream network defaults' >&2
     exit 1
 fi
 make -j3 V=s
 dest="$PWD/firmware/nss-$variant"
+[[ $device != xiaomi_cr8809-116m ]] || dest+="-$device"
 config="$PWD/.config"
 cd bin/targets/qualcommax/ipq50xx
-manifest=(*-ipq50xx-xiaomi_cr8806.manifest)
+manifest=(*-ipq50xx-$device.manifest)
 [[ ${#manifest[@]} == 1 && -s ${manifest[0]} ]]
 for p in "${packages[@]}"; do
     grep "^$p - " "${manifest[0]}"
@@ -47,12 +58,16 @@ if [[ $variant == lite ]] && grep -Eq '^(luci-app-passwall|xray-core) - ' "${man
 fi
 images=()
 for suffix in factory.ubi sysupgrade.bin; do
-    image=(*-ipq50xx-xiaomi_cr8806-squashfs-"$suffix")
+    image=(*-ipq50xx-$device-squashfs-"$suffix")
     [[ ${#image[@]} == 1 && -s ${image[0]} ]]
     images+=("${image[0]}")
     awk -v img="${image[0]}" '$2==img || $2=="*"img' sha256sums | sha256sum -c -
 done
 
+if [[ $device == xiaomi_cr8809-116m ]]; then
+    python3 "$OLDPWD/scripts/test-cr8809-layout.py" "${images[@]}"
+fi
+
 mkdir -p "$dest"
 cp "$config" "${images[@]}" "${manifest[0]}" *.buildinfo "$dest/"
-(cd "$dest" && sha256sum -b "${images[@]}" "${manifest[0]}" *.buildinfo > sha256sums)
+(cd "$dest" && sha256sum -b .config "${images[@]}" "${manifest[0]}" *.buildinfo > sha256sums)

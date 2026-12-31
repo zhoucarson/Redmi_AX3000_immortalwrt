@@ -76,7 +76,10 @@ apply_bdf() {
 	logger -t cr880x-bdf "mode=$mode selected=$selected"
 }
 
-[ "$(board_name)" = xiaomi,cr8806 ] || exit 1
+case "$(board_name)" in
+	xiaomi,cr8806|xiaomi,cr8809-116m) ;;
+	*) exit 1 ;;
+esac
 mode="$(uci -q get redmi.bdf.mode)" || mode=auto
 case "${1:-status}" in
 auto|m81|m79a|default)

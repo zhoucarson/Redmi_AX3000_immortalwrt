@@ -426,6 +426,9 @@ cr8806_upgrade() {
 
 platform_check_image() {
 	case "$(board_name)" in
+	xiaomi,cr8809-116m)
+		cr8809_check_image "$1"
+		;;
 	xiaomi,cr8806)
 		[ "$(tar xOf "$1" sysupgrade-xiaomi_cr8806/CONTROL)" = "BOARD=xiaomi_cr8806" ] &&
 			cr8806_current_slot >/dev/null &&
@@ -648,6 +651,11 @@ platform_do_upgrade() {
 		remove_oem_ubi_volume ubi_rootfs
 		remove_oem_ubi_volume bt_fw
 		remove_oem_ubi_volume wifi_fw
+		nand_do_upgrade "$1"
+		;;
+	xiaomi,cr8809-116m)
+		cr8809_check_image "$1" || return 1
+		CI_UBIPART=rootfs
 		nand_do_upgrade "$1"
 		;;
 	xiaomi,cr8806)

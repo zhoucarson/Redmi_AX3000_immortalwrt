@@ -1,5 +1,8 @@
 #!/bin/sh
-[ "$(board_name)" = xiaomi,cr8806 ] || exit 0
+case "$(board_name)" in
+	xiaomi,cr8806|xiaomi,cr8809-116m) ;;
+	*) exit 0 ;;
+esac
 
 # Respect explicit swap settings restored from a backup.
 uci -q get 'system.@system[0].zram_size_mb' >/dev/null ||
